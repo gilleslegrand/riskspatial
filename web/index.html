@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Risk Spatial</title>
+</head>
+<body>
+<style>
+  :root{
+    --bg:#090b14;
+    --bg-elevated:#10132a;
+    --panel:#131729;
+    --panel-2:#161b31;
+    --line:#262c47;
+    --ink:#e9ecf8;
+    --ink-dim:#8b93b3;
+    --ink-faint:#5b6288;
+    --accent:#f2c14e;
+    --accent-ink:#3a2c05;
+    --p1:#3aa3ff;
+    --p1-soft:#3aa3ff26;
+    --p2:#ff6152;
+    --p2-soft:#ff615226;
+    --t-temperee:#57d9c4;
+    --t-habitable:#f0b429;
+    --t-hostile:#b6532f;
+    --t-paradisiaque:#34c77b;
+    --neutral-ring:#454d6d;
+    --font-display:"Arial Narrow","Helvetica Neue Condensed","Roboto Condensed",Arial,sans-serif;
+    --font-body:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --font-mono:ui-monospace,"SF Mono","Cascadia Code",Consolas,"Liberation Mono",monospace;
+  }
+
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--font-body);
+    overflow:hidden;
+    height:100vh;
+    width:100vw;
+  }
+  #starfield{
+    position:fixed;
+    inset:0;
+    z-index:0;
+    background:radial-gradient(ellipse at 30% 20%, #141a35 0%, #090b14 55%);
+  }
+
+  .screen{
+    position:relative;
+    z-index:1;
+    height:100vh;
+    width:100vw;
+    display:none;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    padding:24px;
+  }
+  .screen.active{display:flex;}
+
+  /* ---------- Title screen ---------- */
+  #screen-title{gap:28px; text-align:center;}
+  .title-eyebrow{
+    font-family:var(--font-mono);
+    letter-spacing:.35em;
+    text-transform:uppercase;
+    font-size:12px;
+    color:var(--ink-faint);
+  }
+  .title-main{
+    font-family:var(--font-display);
+    font-weight:700;
+    letter-spacing:.06em;
+    text-transform:uppercase;
+    font-size:clamp(42px,9vw,96px);
+    line-height:.95;
+    margin:0;
+    text-wrap:balance;
+    background:linear-gradient(180deg, #ffffff 0%, var(--p1) 55%, var(--p2) 100%);
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+    filter:drop-shadow(0 0 28px #3aa3ff33);
+  }
+  .title-sub{
+    font-size:15px;
+    color:var(--ink-dim);
+    max-width:46ch;
+    margin:0;
+  }
+  .title-actions{display:flex; flex-direction:column; align-items:center; gap:14px;}
+  .btn{
+    font-family:var(--font-display);
+    text-transform:uppercase;
+    letter-spacing:.08em;
+    font-weight:700;
+    font-size:16px;
+    padding:14px 38px;
+    border-radius:3px;
+    border:1px solid var(--line);
+    background:var(--panel);
+    color:var(--ink);
+    cursor:pointer;
+    clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);
+  }
+  .btn:hover{border-color:var(--accent);}
+  .btn:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+  .btn-primary{
+    background:linear-gradient(135deg,var(--p1),var(--p2));
+    border:none;
+    color:#0a0d1a;
+  }
+  .btn-primary:hover{filter:brightness(1.08);}
+  .rules-toggle{
+    background:none;border:none;color:var(--ink-faint);
+    font-family:var(--font-mono);font-size:12px;letter-spacing:.06em;
+    text-decoration:underline;cursor:pointer;text-underline-offset:3px;
+  }
+  .rules-box{
+    max-width:56ch;
+    text-align:left;
+    font-size:13.5px;
+    line-height:1.6;
+    color:var(--ink-dim);
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:4px;
+    padding:16px 20px;
+    display:none;
+  }
+  .rules-box.open{display:block;}
+  .rules-box h3{
+    margin:0 0 8px;
+    font-family:var(--font-display);
+    text-transform:uppercase;
+    letter-spacing:.06em;
+    color:var(--ink);
+    font-size:14px;
+  }
+  .rules-box ul{margin:0; padding-left:1.1em;}
+  .rules-box li{margin-bottom:4px;}
+  .credit{font-family:var(--font-mono); font-size:11px; color:var(--ink-faint);}
+
+  /* ---------- Game screen ---------- */
+  #screen-game{
+    justify-content:flex-start;
+    padding:16px 20px;
+    gap:12px;
+    max-width:1400px;
+    width:100%;
+  }
+  .hud{
+    width:100%;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:16px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:4px;
+    padding:10px 18px;
+    flex-wrap:wrap;
+  }
+  .hud-turn{
+    display:flex;align-items:center;gap:10px;
+    font-family:var(--font-display);
+    text-transform:uppercase;
+    letter-spacing:.06em;
+    font-size:18px;
+    font-weight:700;
+  }
+  .turn-dot{width:12px;height:12px;border-radius:50%;box-shadow:0 0 10px currentColor;}
+  .hud-stats{display:flex; gap:22px; font-family:var(--font-mono); font-size:13px; color:var(--ink-dim);}
+  .hud-stats b{color:var(--ink); font-variant-numeric:tabular-nums;}
+  .hud-clock{font-family:var(--font-mono); font-size:13px; color:var(--ink-faint); font-variant-numeric:tabular-nums;}
+  .hud-exit{display:flex; gap:8px;}
+  .btn-small{
+    font-family:var(--font-mono);
+    font-size:11px;
+    letter-spacing:.03em;
+    padding:6px 12px;
+    border-radius:3px;
+    border:1px solid var(--line);
+    background:var(--panel-2);
+    color:var(--ink-dim);
+    cursor:pointer;
+  }
+  .btn-small:hover{color:var(--ink); border-color:var(--ink-faint);}
+
+  .board-row{
+    display:grid;
+    grid-template-columns:210px minmax(360px,1fr) 280px;
+    gap:14px;
+    width:100%;
+    flex:1;
+    min-height:0;
+  }
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:4px;
+    padding:14px;
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+    min-height:0;
+  }
+  .panel h2{
+    margin:0;
+    font-family:var(--font-display);
+    text-transform:uppercase;
+    letter-spacing:.08em;
+    font-size:12px;
+    color:var(--ink-faint);
+  }
+
+  .mode-btn{
+    font-family:var(--font-display);
+    text-transform:uppercase;
+    letter-spacing:.04em;
+    font-weight:700;
+    font-size:14px;
+    padding:14px 10px;
+    border-radius:3px;
+    border:1px solid var(--line);
+    background:var(--panel-2);
+    color:var(--ink-dim);
+    cursor:pointer;
+    text-align:left;
+    position:relative;
+  }
+  .mode-btn .hint{display:block; font-family:var(--font-mono); text-transform:none; letter-spacing:0; font-size:10.5px; color:var(--ink-faint); font-weight:400; margin-top:3px;}
+  .mode-btn:hover{border-color:var(--ink-faint);}
+  .mode-btn.active{
+    background:var(--accent);
+    color:var(--accent-ink);
+    border-color:var(--accent);
+  }
+  .mode-btn.active .hint{color:var(--accent-ink); opacity:.75;}
+  .mode-btn:disabled{opacity:.35; cursor:not-allowed;}
+  .end-turn{margin-top:auto;}
+
+  .grid-wrap{align-items:center; justify-content:center;}
+  #grid{
+    display:grid;
+    grid-template-columns:repeat(5,1fr);
+    grid-template-rows:repeat(5,1fr);
+    gap:8px;
+    width:100%;
+    max-width:620px;
+    max-height:100%;
+    aspect-ratio:1;
+    margin:auto;
+  }
+  .tile{
+    position:relative;
+    border-radius:4px;
+    border:2px solid var(--neutral-ring);
+    background:#0d0f1c;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:0;
+    transition:transform .12s ease, border-color .12s ease;
+  }
+  .tile:hover{transform:scale(1.04);}
+  .tile:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+  .tile.owner-p1{border-color:var(--p1);}
+  .tile.owner-p2{border-color:var(--p2);}
+  .tile.selected{border-color:#fff; box-shadow:0 0 0 3px #ffffff40;}
+  .planet-body{
+    border-radius:50%;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  .tile .army{
+    position:relative;
+    font-family:var(--font-mono);
+    font-weight:700;
+    font-size:15px;
+    color:#0a0d1a;
+    font-variant-numeric:tabular-nums;
+  }
+  .tile.flash{animation:flash .5s ease;}
+  @keyframes flash{ 0%{filter:brightness(2.4);} 100%{filter:brightness(1);} }
+  @media (prefers-reduced-motion: reduce){
+    .tile, .tile:hover{transition:none; transform:none;}
+    .tile.flash{animation:none;}
+  }
+
+  .dossier-name{
+    font-family:var(--font-display);
+    text-transform:uppercase;
+    letter-spacing:.05em;
+    font-size:20px;
+    font-weight:700;
+    text-wrap:balance;
+  }
+  .dossier-tag{
+    display:inline-block;
+    font-family:var(--font-mono);
+    font-size:10.5px;
+    letter-spacing:.05em;
+    padding:2px 8px;
+    border-radius:2px;
+    width:fit-content;
+  }
+  .dossier-stats{display:flex; gap:18px; font-family:var(--font-mono); font-size:12px; color:var(--ink-dim);}
+  .dossier-stats b{color:var(--ink); font-size:16px; display:block; font-variant-numeric:tabular-nums;}
+  .dossier-desc{font-size:13px; color:var(--ink-dim); line-height:1.5; white-space:pre-line;}
+  .dossier-empty{color:var(--ink-faint); font-size:13px; font-style:italic;}
+
+  .log{
+    flex:1;
+    overflow-y:auto;
+    display:flex;
+    flex-direction:column-reverse;
+    gap:4px;
+    font-family:var(--font-mono);
+    font-size:11.5px;
+    color:var(--ink-dim);
+    min-height:60px;
+  }
+  .log div{border-left:2px solid var(--line); padding-left:8px;}
+  .log div.win{color:var(--accent); border-color:var(--accent);}
+
+  /* ---------- Game over ---------- */
+  #screen-over{gap:20px; text-align:center;}
+  .over-winner{
+    font-family:var(--font-display);
+    text-transform:uppercase;
+    letter-spacing:.05em;
+    font-size:clamp(32px,7vw,64px);
+    font-weight:700;
+    margin:0;
+  }
+  .over-stats{display:flex; gap:36px; font-family:var(--font-mono); color:var(--ink-dim); font-size:13px;}
+  .over-stats b{display:block; color:var(--ink); font-size:22px; font-variant-numeric:tabular-nums;}
+
+  @media (max-width: 860px){
+    .board-row{grid-template-columns:1fr; grid-auto-rows:auto;}
+    .grid-wrap{order:-1;}
+    body{overflow-y:auto; overflow-x:hidden; height:auto;}
+    .screen{height:auto; min-height:100vh;}
+  }
+</style>
+
+<canvas id="starfield"></canvas>
+
+<section id="screen-title" class="screen active">
+  <span class="title-eyebrow">Conquête interplanétaire — 2 joueurs</span>
+  <h1 class="title-main">Risk Spatial</h1>
+  <p class="title-sub">Cinq planètes de large, cinq de haut. Deux empires. Chaque tour, renforcez, déplacez vos flottes et envahissez la case voisine — jusqu'à ce qu'un camp ne tienne plus une seule planète.</p>
+  <div class="title-actions">
+    <button class="btn btn-primary" id="btn-play">Lancer une partie</button>
+    <button class="rules-toggle" id="btn-rules">Voir les règles</button>
+  </div>
+  <div class="rules-box" id="rules-box">
+    <h3>Règles</h3>
+    <ul>
+      <li><b>But :</b> éliminer toutes les troupes adverses.</li>
+      <li><b>Chaque tour :</b> 2 actions d'attaque, des déplacements illimités, et des troupes à placer égales à la croissance cumulée de vos planètes.</li>
+      <li><b>Placer :</b> sélectionnez le mode puis cliquez une planète à vous pour y ajouter une troupe.</li>
+      <li><b>Déplacer :</b> sélectionnez une planète à vous (2 troupes ou plus) puis une planète adjacente à vous — 1 troupe change de case.</li>
+      <li><b>Attaquer :</b> sélectionnez une planète à vous puis une planète adjacente ennemie ou neutre. Les dés tranchent (3d6 contre 3d6) jusqu'à élimination d'un camp sur cette case.</li>
+      <li><b>Planètes :</b> tempérées (croissance 3), habitables (croissance 2), hostiles (croissance 1), et Paradise au centre (croissance 6) — la plus disputée.</li>
+    </ul>
+  </div>
+  <span class="credit">Porté sur le web — d'après le Risk Spatial original de Gilles Sinotte, Étienne Germain &amp; Alberto Oviedo (2021)</span>
+</section>
+
+<section id="screen-game" class="screen">
+  <div class="hud">
+    <div class="hud-turn">
+      <span class="turn-dot" id="turn-dot"></span>
+      <span id="turn-label">Tour — Joueur 1</span>
+    </div>
+    <div class="hud-stats">
+      <span>Actions <b id="stat-actions">2/2</b></span>
+      <span>Troupes à placer <b id="stat-troops">3</b></span>
+    </div>
+    <div class="hud-clock" id="clock">00:00</div>
+    <div class="hud-exit">
+      <button class="btn-small" id="btn-menu">Menu</button>
+      <button class="btn-small" id="btn-surrender">Abandonner</button>
+    </div>
+  </div>
+
+  <div class="board-row">
+    <div class="panel">
+      <h2>Actions</h2>
+      <button class="mode-btn" data-mode="place" id="mode-place">Placer troupes<span class="hint">clic sur une planète à vous</span></button>
+      <button class="mode-btn" data-mode="move" id="mode-move">Déplacer<span class="hint">votre case, puis une case voisine</span></button>
+      <button class="mode-btn" data-mode="attack" id="mode-attack">Attaquer<span class="hint">votre case, puis une case voisine</span></button>
+      <button class="btn-small end-turn" id="btn-endturn" style="padding:12px; font-size:13px;">Fin de tour</button>
+    </div>
+
+    <div class="panel grid-wrap">
+      <div id="grid"></div>
+    </div>
+
+    <div class="panel" style="gap:14px;">
+      <h2>Dossier planétaire</h2>
+      <div id="dossier">
+        <div class="dossier-empty">Survolez ou sélectionnez une planète pour voir son détail.</div>
+      </div>
+      <h2 style="margin-top:6px;">Journal</h2>
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+</section>
+
+<section id="screen-over" class="screen">
+  <span class="title-eyebrow" id="over-eyebrow">Fin de partie</span>
+  <h1 class="over-winner" id="over-winner">Joueur 1 l'emporte</h1>
+  <div class="over-stats">
+    <span>Troupes restantes<b id="over-army">0</b></span>
+    <span>Durée<b id="over-time">00:00</b></span>
+  </div>
+  <button class="btn btn-primary" id="btn-replay">Nouvelle partie</button>
+</section>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- Starfield ---------- */
+  const cvs = document.getElementById('starfield');
+  const ctx = cvs.getContext('2d');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let stars = [];
+  function sizeCanvas(){
+    cvs.width = window.innerWidth;
+    cvs.height = window.innerHeight;
+    const count = Math.floor((cvs.width*cvs.height)/9000);
+    stars = Array.from({length:count},()=>({
+      x:Math.random()*cvs.width,
+      y:Math.random()*cvs.height,
+      r:Math.random()*1.3+0.2,
+      p:Math.random()*Math.PI*2,
+      s:Math.random()*0.02+0.01
+    }));
+  }
+  function drawStars(t){
+    ctx.clearRect(0,0,cvs.width,cvs.height);
+    for(const st of stars){
+      const tw = reduceMotion ? 0.7 : (Math.sin(st.p + t*st.s)+1)/2*0.6+0.35;
+      ctx.globalAlpha = tw;
+      ctx.fillStyle = '#cfe0ff';
+      ctx.beginPath();
+      ctx.arc(st.x, st.y, st.r, 0, 7);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    if(!reduceMotion) requestAnimationFrame(drawStars);
+  }
+  sizeCanvas();
+  window.addEventListener('resize', sizeCanvas);
+  requestAnimationFrame(drawStars);
+
+  /* ---------- Data ---------- */
+  const NAMES_CORE = {center:"Paradise", p1home:"Alpha", p2home:"Omega", n1:"Beta", n2:"Gamma"};
+  const NAMES_POOL = ["Delta","Epsilon","Zeta","Eta","Theta","Iota","Kappa","Lambda","Mu","Nu","Xi","Omicron","Pi","Rho","Sigma","Tau","Upsilon","Phi","Chi","Psi"];
+  const DESC = {
+    p1home:"Planète d'origine du Joueur 1.",
+    p2home:"Planète d'origine du Joueur 2.",
+    neutralTemperee:"Planète tempérée, oubliée de tous.",
+    paradisiaque:"Riche en ressources et en vie — convoitée par tous.",
+    hostile:["Planète glaciaire.","Planète volcanique.","Planète désertique.","Infestée de mouches.","Planète marécageuse.","Sillonnée de rivières de lave."],
+    habitable:["Planète forestière.","Planète océanique.","Planète montagneuse.","De vieilles ruines à perte de vue.","Planète médicinale.","Atmosphère fongique dense.","Planète gazeuse.","Recouverte de béton."]
+  };
+  const TYPE_COLOR = {temperee:'var(--t-temperee)', habitable:'var(--t-habitable)', hostile:'var(--t-hostile)', paradisiaque:'var(--t-paradisiaque)'};
+  const TYPE_LABEL = {temperee:'Tempérée', habitable:'Habitable', hostile:'Hostile', paradisiaque:'Paradisiaque'};
+
+  function shuffle(arr){
+    const a = arr.slice();
+    for(let i=a.length-1;i>0;i--){
+      const j = Math.floor(Math.random()*(i+1));
+      [a[i],a[j]] = [a[j],a[i]];
+    }
+    return a;
+  }
+  function roll3d6(){
+    let s=0; for(let i=0;i<3;i++) s += Math.floor(Math.random()*6)+1; return s;
+  }
+  function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+
+  /* ---------- Game state ---------- */
+  let state = null;
+
+  function newCell(type, owner, army, growth, name, desc){
+    return {type, owner, army, growth, name, desc, selected:false};
+  }
+
+  function buildGrid(){
+    const grid = [];
+    const pool = shuffle(NAMES_POOL);
+    let poolIdx = 0;
+    for(let i=0;i<5;i++){
+      const row = [];
+      for(let j=0;j<5;j++){
+        let cell;
+        if(i===0 && j===0){
+          cell = newCell('temperee','p1',8,3,NAMES_CORE.p1home,DESC.p1home);
+        } else if(i===4 && j===4){
+          cell = newCell('temperee','p2',8,3,NAMES_CORE.p2home,DESC.p2home);
+        } else if(i===4 && j===0){
+          cell = newCell('temperee','neutral',3,3,NAMES_CORE.n1,DESC.neutralTemperee);
+        } else if(i===0 && j===4){
+          cell = newCell('temperee','neutral',3,3,NAMES_CORE.n2,DESC.neutralTemperee);
+        } else if(i===2 && j===2){
+          cell = newCell('paradisiaque','neutral',10,6,NAMES_CORE.center,DESC.paradisiaque);
+        } else {
+          const isHabitable = Math.random() < 0.5;
+          const name = pool[poolIdx++];
+          if(isHabitable){
+            cell = newCell('habitable','neutral',2,2,name,pick(DESC.habitable));
+          } else {
+            cell = newCell('hostile','neutral',0,1,name,pick(DESC.hostile));
+          }
+        }
+        row.push(cell);
+      }
+      grid.push(row);
+    }
+    return grid;
+  }
+
+  function newGame(){
+    state = {
+      grid: buildGrid(),
+      player: 1,
+      actions: 2,
+      troops: 3,
+      mode: null,
+      selection: null,
+      startTime: Date.now(),
+      over:false
+    };
+    document.getElementById('log').innerHTML = '';
+    logEvent('La partie commence. Joueur 1 place ses troupes.');
+    render();
+    showScreen('screen-game');
+  }
+
+  function ownerColor(owner){
+    return owner==='p1' ? 'var(--p1)' : owner==='p2' ? 'var(--p2)' : 'var(--neutral-ring)';
+  }
+
+  function inBounds(i,j){ return i>=0 && i<5 && j>=0 && j<5; }
+  function neighbors(i,j){
+    return [[i-1,j],[i+1,j],[i,j-1],[i,j+1]].filter(([a,b])=>inBounds(a,b));
+  }
+  function isAdjacent(a,b){
+    return neighbors(a.i,a.j).some(([x,y])=>x===b.i && y===b.j);
+  }
+
+  /* ---------- Rendering ---------- */
+  function fmtClock(ms){
+    const s = Math.floor(ms/1000);
+    const m = Math.floor(s/60);
+    return String(m).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+  }
+
+  function render(){
+    renderHud();
+    renderGrid();
+    renderModes();
+  }
+
+  function renderHud(){
+    const dot = document.getElementById('turn-dot');
+    const label = document.getElementById('turn-label');
+    const color = state.player===1 ? 'var(--p1)' : 'var(--p2)';
+    dot.style.background = color;
+    dot.style.color = color;
+    label.textContent = 'Tour — Joueur ' + state.player;
+    label.style.color = color;
+    document.getElementById('stat-actions').textContent = state.actions + '/2';
+    document.getElementById('stat-troops').textContent = state.troops;
+  }
+
+  function renderModes(){
+    ['place','move','attack'].forEach(m=>{
+      const btn = document.getElementById('mode-'+m);
+      btn.classList.toggle('active', state.mode===m);
+    });
+    document.getElementById('mode-place').disabled = state.troops===0;
+    document.getElementById('mode-attack').disabled = state.actions===0;
+  }
+
+  function planetSize(type){
+    if(type==='paradisiaque') return '76%';
+    if(type==='temperee') return '68%';
+    return '58%';
+  }
+
+  function renderGrid(){
+    const gridEl = document.getElementById('grid');
+    gridEl.innerHTML = '';
+    for(let i=0;i<5;i++){
+      for(let j=0;j<5;j++){
+        const cell = state.grid[i][j];
+        const btn = document.createElement('button');
+        btn.className = 'tile owner-'+cell.owner;
+        if(cell.selected) btn.classList.add('selected');
+        btn.setAttribute('aria-label', cell.name+', '+TYPE_LABEL[cell.type]+', '+cell.army+' troupes');
+        btn.dataset.i=i; btn.dataset.j=j;
+
+        const body = document.createElement('div');
+        body.className = 'planet-body';
+        const sz = planetSize(cell.type);
+        body.style.width = sz; body.style.height = sz;
+        body.style.background = TYPE_COLOR[cell.type];
+
+        const army = document.createElement('span');
+        army.className = 'army';
+        army.textContent = cell.army;
+        body.appendChild(army);
+        btn.appendChild(body);
+
+        btn.addEventListener('click', ()=>onTileClick(i,j));
+        btn.addEventListener('mouseenter', ()=>showDossier(cell));
+        gridEl.appendChild(btn);
+      }
+    }
+  }
+
+  function showDossier(cell){
+    const el = document.getElementById('dossier');
+    el.innerHTML = '';
+    const name = document.createElement('div');
+    name.className = 'dossier-name';
+    name.textContent = cell.name;
+    const tag = document.createElement('span');
+    tag.className = 'dossier-tag';
+    tag.textContent = TYPE_LABEL[cell.type];
+    tag.style.background = TYPE_COLOR[cell.type];
+    tag.style.color = '#0a0d1a';
+    const owner = document.createElement('div');
+    owner.style.fontFamily = 'var(--font-mono)';
+    owner.style.fontSize = '11px';
+    owner.style.color = cell.owner==='neutral' ? 'var(--ink-faint)' : ownerColor(cell.owner);
+    owner.textContent = cell.owner==='neutral' ? 'Inoccupée' : ('Contrôlée — Joueur '+cell.owner.slice(1));
+    const stats = document.createElement('div');
+    stats.className = 'dossier-stats';
+    stats.innerHTML = '<span>Troupes<b>'+cell.army+'</b></span><span>Croissance<b>+'+cell.growth+'</b></span>';
+    const desc = document.createElement('div');
+    desc.className = 'dossier-desc';
+    desc.textContent = cell.desc;
+    el.append(name, tag, owner, stats, desc);
+  }
+
+  function logEvent(text, kind){
+    const log = document.getElementById('log');
+    const line = document.createElement('div');
+    if(kind) line.className = kind;
+    line.textContent = text;
+    log.appendChild(line);
+    while(log.children.length > 40) log.removeChild(log.firstChild);
+  }
+
+  function flashTile(i,j){
+    const gridEl = document.getElementById('grid');
+    const idx = i*5+j;
+    const tile = gridEl.children[idx];
+    if(tile){ tile.classList.remove('flash'); void tile.offsetWidth; tile.classList.add('flash'); }
+  }
+
+  /* ---------- Interaction ---------- */
+  function clearSelection(){
+    if(state.selection){
+      state.grid[state.selection.i][state.selection.j].selected = false;
+      state.selection = null;
+    }
+  }
+
+  function onTileClick(i,j){
+    if(state.over) return;
+    const cell = state.grid[i][j];
+    showDossier(cell);
+
+    if(state.mode==='place'){
+      handlePlace(i,j);
+    } else if(state.mode==='move'){
+      handleMove(i,j);
+    } else if(state.mode==='attack'){
+      handleAttack(i,j);
+    }
+    render();
+  }
+
+  function isMine(cell){ return cell.owner === ('p'+state.player); }
+
+  function handlePlace(i,j){
+    const cell = state.grid[i][j];
+    if(state.troops<=0 || !isMine(cell)) return;
+    cell.army++;
+    state.troops--;
+    logEvent('Joueur '+state.player+' renforce '+cell.name+' ('+cell.army+' troupes).');
+  }
+
+  function handleMove(i,j){
+    const cell = state.grid[i][j];
+    if(state.selection){
+      const src = state.grid[state.selection.i][state.selection.j];
+      if(state.selection.i===i && state.selection.j===j){
+        clearSelection(); return;
+      }
+      if(isAdjacent({i:state.selection.i,j:state.selection.j},{i,j}) && isMine(cell) && src.army>=2){
+        src.army--; cell.army++;
+        logEvent('Joueur '+state.player+' déplace une troupe de '+src.name+' vers '+cell.name+'.');
+        clearSelection();
+        state.mode = null;
+      }
+      return;
+    }
+    if(isMine(cell) && cell.army>=2){
+      clearSelection();
+      cell.selected = true;
+      state.selection = {i,j};
+    }
+  }
+
+  function handleAttack(i,j){
+    const cell = state.grid[i][j];
+    if(state.actions<=0) return;
+    if(state.selection){
+      const srcPos = state.selection;
+      const src = state.grid[srcPos.i][srcPos.j];
+      if(srcPos.i===i && srcPos.j===j){
+        clearSelection(); return;
+      }
+      if(!isAdjacent({i:srcPos.i,j:srcPos.j},{i,j})) return;
+      if(isMine(cell)){
+        clearSelection();
+        cell.selected = true;
+        state.selection = {i,j};
+        return;
+      }
+      resolveAttack(src, cell, {i,j});
+      state.actions--;
+      checkWinCondition();
+      return;
+    }
+    if(isMine(cell) && cell.army>=2){
+      cell.selected = true;
+      state.selection = {i,j};
+    }
+  }
+
+  function resolveAttack(att, def, defPos){
+    logEvent('Joueur '+state.player+' attaque '+def.name+' depuis '+att.name+'.');
+    let rounds = 0;
+    while(def.army>0 && att.army>1 && rounds<200){
+      rounds++;
+      const a = roll3d6(), d = roll3d6();
+      if(a>d){
+        def.army--;
+        logEvent('  Dés '+a+' contre '+d+' — '+def.name+' perd une troupe ('+def.army+' restantes).');
+      } else {
+        att.army--;
+        logEvent('  Dés '+a+' contre '+d+' — '+att.name+' perd une troupe ('+att.army+' restantes).');
+      }
+    }
+    flashTile(defPos.i, defPos.j);
+    if(def.army===0){
+      def.army = att.army-1;
+      att.army = 1;
+      def.owner = att.owner;
+      def.selected = false;
+      att.selected = false;
+      state.selection = null;
+      logEvent(def.name+' est conquise par le Joueur '+state.player+' !', 'win');
+    } else {
+      logEvent('Assaut repoussé — '+att.name+' manque de troupes pour continuer.');
+    }
+  }
+
+  function totalArmy(owner){
+    let total=0;
+    for(let i=0;i<5;i++) for(let j=0;j<5;j++) if(state.grid[i][j].owner===owner) total += state.grid[i][j].army;
+    return total;
+  }
+
+  function checkWinCondition(){
+    const p1 = totalArmy('p1'), p2 = totalArmy('p2');
+    if(p1===0 || p2===0){
+      const winner = p1===0 ? 2 : 1;
+      endGame(winner, p1===0 ? p2 : p1);
+    }
+  }
+
+  function endTurn(){
+    clearSelection();
+    state.mode = null;
+    state.player = state.player===1 ? 2 : 1;
+    state.actions = 2;
+    const owner = 'p'+state.player;
+    let troops = 0;
+    for(let i=0;i<5;i++) for(let j=0;j<5;j++) if(state.grid[i][j].owner===owner) troops += state.grid[i][j].growth;
+    state.troops = troops;
+    logEvent('— Fin de tour — Joueur '+state.player+' reçoit '+troops+' troupes à placer.');
+    checkWinCondition();
+    render();
+  }
+
+  function surrender(){
+    const winner = state.player===1 ? 2 : 1;
+    endGame(winner, totalArmy('p'+winner));
+  }
+
+  function endGame(winner, army){
+    if(state.over) return;
+    state.over = true;
+    document.getElementById('over-winner').textContent = 'Joueur '+winner+' l’emporte';
+    document.getElementById('over-winner').style.color = winner===1 ? 'var(--p1)' : 'var(--p2)';
+    document.getElementById('over-army').textContent = army;
+    document.getElementById('over-time').textContent = fmtClock(Date.now()-state.startTime);
+    showScreen('screen-over');
+  }
+
+  /* ---------- Screens & wiring ---------- */
+  function showScreen(id){
+    document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('active', s.id===id));
+  }
+
+  document.getElementById('btn-play').addEventListener('click', newGame);
+  document.getElementById('btn-replay').addEventListener('click', newGame);
+  document.getElementById('btn-menu').addEventListener('click', ()=>showScreen('screen-title'));
+  document.getElementById('btn-rules').addEventListener('click', ()=>{
+    document.getElementById('rules-box').classList.toggle('open');
+  });
+  document.getElementById('btn-endturn').addEventListener('click', endTurn);
+  document.getElementById('btn-surrender').addEventListener('click', surrender);
+  ['place','move','attack'].forEach(m=>{
+    document.getElementById('mode-'+m).addEventListener('click', ()=>{
+      if(state.over) return;
+      clearSelection();
+      state.mode = state.mode===m ? null : m;
+      render();
+    });
+  });
+
+  setInterval(()=>{
+    if(state && !state.over){
+      document.getElementById('clock').textContent = fmtClock(Date.now()-state.startTime);
+    }
+  }, 1000);
+})();
+</script>
+</body>
+</html>
