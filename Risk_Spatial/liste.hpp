@@ -339,7 +339,7 @@ typename liste<TYPE>::Iterator liste<TYPE>::operator()(const TYPE& element, type
 }
 
 template<typename TYPE>
-const typename liste<TYPE>& liste<TYPE>::operator=(const typename liste<TYPE>& l)
+const liste<TYPE>& liste<TYPE>::operator=(const liste<TYPE>& l)
 {
 	Iterator it;
 	it = l.begin();
