@@ -113,8 +113,8 @@
     margin:0;
   }
   .title-actions{display:flex; flex-direction:column; align-items:center; gap:14px;}
-  .count-toggle{display:flex; border:1px solid var(--line); border-radius:3px; overflow:hidden;}
-  .count-btn{
+  .toggle-group{display:flex; border:1px solid var(--line); border-radius:3px; overflow:hidden;}
+  .toggle-btn{
     font-family:var(--font-mono);
     font-size:12px;
     letter-spacing:.04em;
@@ -124,9 +124,9 @@
     color:var(--ink-dim);
     cursor:pointer;
   }
-  .count-btn + .count-btn{border-left:1px solid var(--line);}
-  .count-btn.active{background:var(--accent); color:var(--accent-ink);}
-  .count-btn:hover:not(.active){color:var(--ink);}
+  .toggle-btn + .toggle-btn{border-left:1px solid var(--line);}
+  .toggle-btn.active{background:var(--accent); color:var(--accent-ink);}
+  .toggle-btn:hover:not(.active){color:var(--ink);}
   .btn{
     font-family:var(--font-display);
     text-transform:uppercase;
@@ -283,9 +283,9 @@
   .grid-wrap{align-items:center; justify-content:center;}
   #grid{
     display:grid;
-    grid-template-columns:repeat(5,1fr);
-    grid-template-rows:repeat(5,1fr);
-    gap:8px;
+    grid-template-columns:repeat(var(--grid-n,5),1fr);
+    grid-template-rows:repeat(var(--grid-n,5),1fr);
+    gap:var(--grid-gap,8px);
     width:100%;
     max-width:620px;
     max-height:100%;
@@ -294,8 +294,10 @@
   }
   .tile{
     position:relative;
-    border-radius:4px;
-    border:2px solid var(--neutral-ring);
+    border-radius:var(--tile-radius,4px);
+    border-width:var(--tile-border,2px);
+    border-style:solid;
+    border-color:var(--neutral-ring);
     background:#0d0f1c;
     cursor:pointer;
     display:flex;
@@ -321,7 +323,7 @@
     position:relative;
     font-family:var(--font-mono);
     font-weight:700;
-    font-size:15px;
+    font-size:var(--tile-font,15px);
     color:#0a0d1a;
     font-variant-numeric:tabular-nums;
   }
@@ -397,9 +399,14 @@
   <h1 class="title-main">Risk Spatial</h1>
   <p class="title-sub">Cinq planètes de large, cinq de haut. Deux empires. Chaque tour, renforcez, déplacez vos flottes et envahissez la case voisine — jusqu'à ce qu'un camp ne tienne plus une seule planète.</p>
   <div class="title-actions">
-    <div class="count-toggle" id="count-toggle" role="group" aria-label="Nombre de joueurs">
-      <button class="count-btn active" data-count="2">2 joueurs</button>
-      <button class="count-btn" data-count="4">4 joueurs</button>
+    <div class="toggle-group" id="count-toggle" role="group" aria-label="Nombre de joueurs">
+      <button class="toggle-btn active" data-count="2">2 joueurs</button>
+      <button class="toggle-btn" data-count="4">4 joueurs</button>
+    </div>
+    <div class="toggle-group" id="size-toggle" role="group" aria-label="Taille de la carte">
+      <button class="toggle-btn active" data-size="5">5×5</button>
+      <button class="toggle-btn" data-size="9">9×9</button>
+      <button class="toggle-btn" data-size="15">15×15</button>
     </div>
     <button class="btn btn-primary" id="btn-play-pvp">Jouer en local</button>
     <button class="btn btn-primary btn-ai" id="btn-play-ai">Jouer contre l'ordinateur</button>
@@ -558,34 +565,46 @@
     return {type, owner, army, growth, name, desc, selected:false};
   }
 
-  const HOME_CORNERS = {
-    p1:{i:0,j:0,name:NAMES_CORE.p1home},
-    p2:{i:4,j:4,name:NAMES_CORE.p2home},
-    p3:{i:4,j:0,name:NAMES_CORE.n1},
-    p4:{i:0,j:4,name:NAMES_CORE.n2}
-  };
+  function homeCorner(p, n){
+    return {
+      p1:{i:0,j:0}, p2:{i:n-1,j:n-1}, p3:{i:n-1,j:0}, p4:{i:0,j:n-1}
+    }['p'+p];
+  }
+  const HOME_NAME = {p1:NAMES_CORE.p1home, p2:NAMES_CORE.p2home, p3:NAMES_CORE.n1, p4:NAMES_CORE.n2};
 
-  function buildGrid(playerCount){
+  function generateNames(count){
+    const names = [];
+    for(let idx=0; idx<count; idx++){
+      const base = NAMES_POOL[idx % NAMES_POOL.length];
+      const cycle = Math.floor(idx / NAMES_POOL.length);
+      names.push(cycle===0 ? base : (base+' '+(cycle+1)));
+    }
+    return shuffle(names);
+  }
+
+  function buildGrid(n, playerCount){
     const grid = [];
-    const pool = shuffle(NAMES_POOL);
-    let poolIdx = 0;
+    const mid = Math.floor(n/2);
     const homeOwner = {}; // "i,j" -> player owner for this match
     for(let p=1;p<=playerCount;p++){
-      const c = HOME_CORNERS['p'+p];
+      const c = homeCorner(p, n);
       homeOwner[c.i+','+c.j] = 'p'+p;
     }
-    for(let i=0;i<5;i++){
+    const pool = generateNames(n*n);
+    let poolIdx = 0;
+    for(let i=0;i<n;i++){
       const row = [];
-      for(let j=0;j<5;j++){
+      for(let j=0;j<n;j++){
         let cell;
         const home = homeOwner[i+','+j];
+        const isCorner = (i===0||i===n-1) && (j===0||j===n-1);
         if(home){
-          cell = newCell('temperee', home, 8, 3, HOME_CORNERS[home].name, DESC[home+'home']);
-        } else if((i===4&&j===0) || (i===0&&j===4)){
+          cell = newCell('temperee', home, 8, 3, HOME_NAME[home], DESC[home+'home']);
+        } else if(isCorner){
           // corner not used as a home this match: stays a neutral tempérée world
-          const name = (i===4&&j===0) ? NAMES_CORE.n1 : NAMES_CORE.n2;
+          const name = (i===n-1&&j===0) ? NAMES_CORE.n1 : NAMES_CORE.n2;
           cell = newCell('temperee','neutral',3,3,name,DESC.neutralTemperee);
-        } else if(i===2 && j===2){
+        } else if(i===mid && j===mid){
           cell = newCell('paradisiaque','neutral',10,6,NAMES_CORE.center,DESC.paradisiaque);
         } else {
           const isHabitable = Math.random() < 0.5;
@@ -603,10 +622,12 @@
     return grid;
   }
 
-  function newGame(vsAI, playerCount){
+  function newGame(vsAI, playerCount, mapSize){
     playerCount = (playerCount===4) ? 4 : 2;
+    mapSize = [5,9,15].includes(mapSize) ? mapSize : 5;
     state = {
-      grid: buildGrid(playerCount),
+      grid: buildGrid(mapSize, playerCount),
+      mapSize: mapSize,
       player: 1,
       actions: 2,
       troops: 3,
@@ -644,7 +665,7 @@
     return owner==='neutral' ? 'var(--neutral-ring)' : playerColor(Number(owner.slice(1)));
   }
 
-  function inBounds(i,j){ return i>=0 && i<5 && j>=0 && j<5; }
+  function inBounds(i,j){ return i>=0 && i<state.mapSize && j>=0 && j<state.mapSize; }
   function neighbors(i,j){
     return [[i-1,j],[i+1,j],[i,j-1],[i,j+1]].filter(([a,b])=>inBounds(a,b));
   }
@@ -697,8 +718,9 @@
   function renderGrid(){
     const gridEl = document.getElementById('grid');
     gridEl.innerHTML = '';
-    for(let i=0;i<5;i++){
-      for(let j=0;j<5;j++){
+    applyGridSizeVars(state.mapSize);
+    for(let i=0;i<state.mapSize;i++){
+      for(let j=0;j<state.mapSize;j++){
         const cell = state.grid[i][j];
         const btn = document.createElement('button');
         btn.className = 'tile owner-'+cell.owner;
@@ -761,9 +783,22 @@
 
   function flashTile(i,j){
     const gridEl = document.getElementById('grid');
-    const idx = i*5+j;
+    const idx = i*state.mapSize+j;
     const tile = gridEl.children[idx];
     if(tile){ tile.classList.remove('flash'); void tile.offsetWidth; tile.classList.add('flash'); }
+  }
+
+  function applyGridSizeVars(n){
+    const grid = document.getElementById('grid');
+    const gap = n<=5 ? 8 : n<=9 ? 5 : 3;
+    const border = n<=5 ? 2 : n<=9 ? 1.5 : 1;
+    const radius = n<=5 ? 4 : n<=9 ? 3 : 2;
+    const font = n<=5 ? 15 : n<=9 ? 11 : 7;
+    grid.style.setProperty('--grid-n', n);
+    grid.style.setProperty('--grid-gap', gap+'px');
+    grid.style.setProperty('--tile-border', border+'px');
+    grid.style.setProperty('--tile-radius', radius+'px');
+    grid.style.setProperty('--tile-font', font+'px');
   }
 
   /* ---------- Interaction ---------- */
@@ -880,7 +915,7 @@
 
   function totalArmy(owner){
     let total=0;
-    for(let i=0;i<5;i++) for(let j=0;j<5;j++) if(state.grid[i][j].owner===owner) total += state.grid[i][j].army;
+    for(let i=0;i<state.mapSize;i++) for(let j=0;j<state.mapSize;j++) if(state.grid[i][j].owner===owner) total += state.grid[i][j].army;
     return total;
   }
 
@@ -915,7 +950,7 @@
     state.actions = 2;
     const owner = 'p'+state.player;
     let troops = 0;
-    for(let i=0;i<5;i++) for(let j=0;j<5;j++) if(state.grid[i][j].owner===owner) troops += state.grid[i][j].growth;
+    for(let i=0;i<state.mapSize;i++) for(let j=0;j<state.mapSize;j++) if(state.grid[i][j].owner===owner) troops += state.grid[i][j].growth;
     state.troops = troops;
     logEvent('— Fin de tour — '+turnName(state.player)+' reçoit '+troops+' troupes à placer.');
     checkWinCondition();
@@ -928,7 +963,7 @@
   function surrender(){
     if(state.over) return;
     const me = state.player;
-    for(let i=0;i<5;i++) for(let j=0;j<5;j++){
+    for(let i=0;i<state.mapSize;i++) for(let j=0;j<state.mapSize;j++){
       if(state.grid[i][j].owner===('p'+me)) state.grid[i][j].owner='neutral';
     }
     logEvent(turnName(me)+' abandonne la partie.');
@@ -951,7 +986,7 @@
   function aiOwnedCells(){
     const me = 'p'+state.player;
     const list = [];
-    for(let i=0;i<5;i++) for(let j=0;j<5;j++) if(state.grid[i][j].owner===me) list.push({i,j,cell:state.grid[i][j]});
+    for(let i=0;i<state.mapSize;i++) for(let j=0;j<state.mapSize;j++) if(state.grid[i][j].owner===me) list.push({i,j,cell:state.grid[i][j]});
     return list;
   }
   function isFrontier(i,j){
@@ -1068,22 +1103,30 @@
   }
 
   let selectedCount = 2;
+  let selectedSize = 5;
   function updatePlayModeLabels(){
-    document.getElementById('btn-play-pvp').textContent = 'Jouer à '+selectedCount+' en local';
-    document.getElementById('btn-play-ai').textContent = selectedCount===2 ? "Jouer contre l'ordinateur" : "Jouer contre "+(selectedCount-1)+" IA";
+    document.getElementById('btn-play-pvp').textContent = 'Jouer à '+selectedCount+' en local ('+selectedSize+'\u00d7'+selectedSize+')';
+    document.getElementById('btn-play-ai').textContent = (selectedCount===2 ? "Jouer contre l'ordinateur" : "Jouer contre "+(selectedCount-1)+" IA") + ' ('+selectedSize+'\u00d7'+selectedSize+')';
   }
-  document.querySelectorAll('.count-btn').forEach(btn=>{
+  document.querySelectorAll('#count-toggle .toggle-btn').forEach(btn=>{
     btn.addEventListener('click', ()=>{
       selectedCount = Number(btn.dataset.count);
-      document.querySelectorAll('.count-btn').forEach(b=>b.classList.toggle('active', b===btn));
+      document.querySelectorAll('#count-toggle .toggle-btn').forEach(b=>b.classList.toggle('active', b===btn));
+      updatePlayModeLabels();
+    });
+  });
+  document.querySelectorAll('#size-toggle .toggle-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      selectedSize = Number(btn.dataset.size);
+      document.querySelectorAll('#size-toggle .toggle-btn').forEach(b=>b.classList.toggle('active', b===btn));
       updatePlayModeLabels();
     });
   });
   updatePlayModeLabels();
 
-  document.getElementById('btn-play-pvp').addEventListener('click', ()=>newGame(false, selectedCount));
-  document.getElementById('btn-play-ai').addEventListener('click', ()=>newGame(true, selectedCount));
-  document.getElementById('btn-replay').addEventListener('click', ()=>newGame(state.vsAI, state.playerCount));
+  document.getElementById('btn-play-pvp').addEventListener('click', ()=>newGame(false, selectedCount, selectedSize));
+  document.getElementById('btn-play-ai').addEventListener('click', ()=>newGame(true, selectedCount, selectedSize));
+  document.getElementById('btn-replay').addEventListener('click', ()=>newGame(state.vsAI, state.playerCount, state.mapSize));
   document.getElementById('btn-menu').addEventListener('click', ()=>showScreen('screen-title'));
   document.getElementById('btn-sound').addEventListener('click', (e)=>{
     soundOn = !soundOn;
