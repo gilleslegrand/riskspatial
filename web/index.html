@@ -27,6 +27,8 @@
     --p1-soft:#3aa3ff26;
     --p2:#ff6152;
     --p2-soft:#ff615226;
+    --p3:#b478ff;
+    --p4:#ff9f40;
     --t-temperee:#57d9c4;
     --t-habitable:#f0b429;
     --t-hostile:#b6532f;
@@ -111,6 +113,20 @@
     margin:0;
   }
   .title-actions{display:flex; flex-direction:column; align-items:center; gap:14px;}
+  .count-toggle{display:flex; border:1px solid var(--line); border-radius:3px; overflow:hidden;}
+  .count-btn{
+    font-family:var(--font-mono);
+    font-size:12px;
+    letter-spacing:.04em;
+    padding:9px 20px;
+    border:none;
+    background:var(--panel);
+    color:var(--ink-dim);
+    cursor:pointer;
+  }
+  .count-btn + .count-btn{border-left:1px solid var(--line);}
+  .count-btn.active{background:var(--accent); color:var(--accent-ink);}
+  .count-btn:hover:not(.active){color:var(--ink);}
   .btn{
     font-family:var(--font-display);
     text-transform:uppercase;
@@ -292,6 +308,8 @@
   .tile:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
   .tile.owner-p1{border-color:var(--p1);}
   .tile.owner-p2{border-color:var(--p2);}
+  .tile.owner-p3{border-color:var(--p3);}
+  .tile.owner-p4{border-color:var(--p4);}
   .tile.selected{border-color:#fff; box-shadow:0 0 0 3px #ffffff40;}
   .planet-body{
     border-radius:50%;
@@ -375,11 +393,15 @@
 <canvas id="starfield"></canvas>
 
 <section id="screen-title" class="screen active">
-  <span class="title-eyebrow">Conquête interplanétaire — 2 joueurs</span>
+  <span class="title-eyebrow">Conquête interplanétaire — 2 ou 4 joueurs</span>
   <h1 class="title-main">Risk Spatial</h1>
   <p class="title-sub">Cinq planètes de large, cinq de haut. Deux empires. Chaque tour, renforcez, déplacez vos flottes et envahissez la case voisine — jusqu'à ce qu'un camp ne tienne plus une seule planète.</p>
   <div class="title-actions">
-    <button class="btn btn-primary" id="btn-play-pvp">Jouer à deux</button>
+    <div class="count-toggle" id="count-toggle" role="group" aria-label="Nombre de joueurs">
+      <button class="count-btn active" data-count="2">2 joueurs</button>
+      <button class="count-btn" data-count="4">4 joueurs</button>
+    </div>
+    <button class="btn btn-primary" id="btn-play-pvp">Jouer en local</button>
     <button class="btn btn-primary btn-ai" id="btn-play-ai">Jouer contre l'ordinateur</button>
     <button class="rules-toggle" id="btn-rules">Voir les règles</button>
   </div>
@@ -392,6 +414,7 @@
       <li><b>Déplacer :</b> sélectionnez une planète à vous (2 troupes ou plus) puis une planète adjacente à vous — 1 troupe change de case.</li>
       <li><b>Attaquer :</b> sélectionnez une planète à vous puis une planète adjacente ennemie ou neutre. Les dés tranchent (3d6 contre 3d6) jusqu'à élimination d'un camp sur cette case.</li>
       <li><b>Planètes :</b> tempérées (croissance 3), habitables (croissance 2), hostiles (croissance 1), et Paradise au centre (croissance 6) — la plus disputée.</li>
+      <li><b>2 ou 4 joueurs :</b> à 2, chacun démarre dans un coin opposé. À 4, les quatre coins de la grille deviennent des empires de départ.</li>
     </ul>
   </div>
   <span class="credit">Porté sur le web — d'après le Risk Spatial original de Gilles Sinotte, Étienne Germain &amp; Alberto Oviedo (2021)</span>
@@ -493,6 +516,8 @@
   const DESC = {
     p1home:"Planète d'origine du Joueur 1.",
     p2home:"Planète d'origine du Joueur 2.",
+    p3home:"Planète d'origine du Joueur 3.",
+    p4home:"Planète d'origine du Joueur 4.",
     neutralTemperee:"Planète tempérée, oubliée de tous.",
     paradisiaque:"Riche en ressources et en vie — convoitée par tous.",
     hostile:["Planète glaciaire.","Planète volcanique.","Planète désertique.","Infestée de mouches.","Planète marécageuse.","Sillonnée de rivières de lave."],
@@ -533,22 +558,33 @@
     return {type, owner, army, growth, name, desc, selected:false};
   }
 
-  function buildGrid(){
+  const HOME_CORNERS = {
+    p1:{i:0,j:0,name:NAMES_CORE.p1home},
+    p2:{i:4,j:4,name:NAMES_CORE.p2home},
+    p3:{i:4,j:0,name:NAMES_CORE.n1},
+    p4:{i:0,j:4,name:NAMES_CORE.n2}
+  };
+
+  function buildGrid(playerCount){
     const grid = [];
     const pool = shuffle(NAMES_POOL);
     let poolIdx = 0;
+    const homeOwner = {}; // "i,j" -> player owner for this match
+    for(let p=1;p<=playerCount;p++){
+      const c = HOME_CORNERS['p'+p];
+      homeOwner[c.i+','+c.j] = 'p'+p;
+    }
     for(let i=0;i<5;i++){
       const row = [];
       for(let j=0;j<5;j++){
         let cell;
-        if(i===0 && j===0){
-          cell = newCell('temperee','p1',8,3,NAMES_CORE.p1home,DESC.p1home);
-        } else if(i===4 && j===4){
-          cell = newCell('temperee','p2',8,3,NAMES_CORE.p2home,DESC.p2home);
-        } else if(i===4 && j===0){
-          cell = newCell('temperee','neutral',3,3,NAMES_CORE.n1,DESC.neutralTemperee);
-        } else if(i===0 && j===4){
-          cell = newCell('temperee','neutral',3,3,NAMES_CORE.n2,DESC.neutralTemperee);
+        const home = homeOwner[i+','+j];
+        if(home){
+          cell = newCell('temperee', home, 8, 3, HOME_CORNERS[home].name, DESC[home+'home']);
+        } else if((i===4&&j===0) || (i===0&&j===4)){
+          // corner not used as a home this match: stays a neutral tempérée world
+          const name = (i===4&&j===0) ? NAMES_CORE.n1 : NAMES_CORE.n2;
+          cell = newCell('temperee','neutral',3,3,name,DESC.neutralTemperee);
         } else if(i===2 && j===2){
           cell = newCell('paradisiaque','neutral',10,6,NAMES_CORE.center,DESC.paradisiaque);
         } else {
@@ -567,9 +603,10 @@
     return grid;
   }
 
-  function newGame(vsAI){
+  function newGame(vsAI, playerCount){
+    playerCount = (playerCount===4) ? 4 : 2;
     state = {
-      grid: buildGrid(),
+      grid: buildGrid(playerCount),
       player: 1,
       actions: 2,
       troops: 3,
@@ -578,6 +615,7 @@
       startTime: Date.now(),
       over:false,
       vsAI: !!vsAI,
+      playerCount: playerCount,
       locked: false
     };
     document.getElementById('log').innerHTML = '';
@@ -586,18 +624,24 @@
     showScreen('screen-game');
   }
 
+  function isAIPlayer(p){ return state.vsAI && p!==1; }
   function turnName(p){
-    return (state.vsAI && p===2) ? "L'IA" : ('Joueur '+p);
+    if(!isAIPlayer(p)) return 'Joueur '+p;
+    return state.playerCount===2 ? "L'IA" : ('IA '+p);
   }
   function parName(p){
-    return (state.vsAI && p===2) ? "l'IA" : ('le Joueur '+p);
+    if(!isAIPlayer(p)) return 'le Joueur '+p;
+    return state.playerCount===2 ? "l'IA" : ("l'IA "+p);
   }
   function canAct(){
     return !state.over && !state.locked && (!state.vsAI || state.player===1);
   }
 
+  function playerColor(p){
+    return {1:'var(--p1)',2:'var(--p2)',3:'var(--p3)',4:'var(--p4)'}[p];
+  }
   function ownerColor(owner){
-    return owner==='p1' ? 'var(--p1)' : owner==='p2' ? 'var(--p2)' : 'var(--neutral-ring)';
+    return owner==='neutral' ? 'var(--neutral-ring)' : playerColor(Number(owner.slice(1)));
   }
 
   function inBounds(i,j){ return i>=0 && i<5 && j>=0 && j<5; }
@@ -624,7 +668,7 @@
   function renderHud(){
     const dot = document.getElementById('turn-dot');
     const label = document.getElementById('turn-label');
-    const color = state.player===1 ? 'var(--p1)' : 'var(--p2)';
+    const color = playerColor(state.player);
     dot.style.background = color;
     dot.style.color = color;
     label.textContent = 'Tour — ' + turnName(state.player) + (state.locked ? ' (réflexion…)' : '');
@@ -840,19 +884,34 @@
     return total;
   }
 
+  function survivors(){
+    const list = [];
+    for(let p=1;p<=state.playerCount;p++){ if(totalArmy('p'+p)>0) list.push(p); }
+    return list;
+  }
+
   function checkWinCondition(){
-    const p1 = totalArmy('p1'), p2 = totalArmy('p2');
-    if(p1===0 || p2===0){
-      const winner = p1===0 ? 2 : 1;
-      endGame(winner, p1===0 ? p2 : p1);
+    const left = survivors();
+    if(left.length<=1){
+      const winner = left[0];
+      if(winner) endGame(winner, totalArmy('p'+winner));
     }
+  }
+
+  function nextPlayer(from){
+    let n = from;
+    for(let step=0; step<state.playerCount; step++){
+      n = (n % state.playerCount) + 1;
+      if(totalArmy('p'+n)>0 || n===from) return n;
+    }
+    return from;
   }
 
   function endTurn(){
     if(state.over) return;
     clearSelection();
     state.mode = null;
-    state.player = state.player===1 ? 2 : 1;
+    state.player = nextPlayer(state.player);
     state.actions = 2;
     const owner = 'p'+state.player;
     let troops = 0;
@@ -861,15 +920,20 @@
     logEvent('— Fin de tour — '+turnName(state.player)+' reçoit '+troops+' troupes à placer.');
     checkWinCondition();
     render();
-    if(!state.over && state.vsAI && state.player===2){
+    if(!state.over && isAIPlayer(state.player)){
       aiTakeTurn();
     }
   }
 
   function surrender(){
     if(state.over) return;
-    const winner = state.player===1 ? 2 : 1;
-    endGame(winner, totalArmy('p'+winner));
+    const me = state.player;
+    for(let i=0;i<5;i++) for(let j=0;j<5;j++){
+      if(state.grid[i][j].owner===('p'+me)) state.grid[i][j].owner='neutral';
+    }
+    logEvent(turnName(me)+' abandonne la partie.');
+    checkWinCondition();
+    if(!state.over) endTurn();
   }
 
   function endGame(winner, army){
@@ -877,7 +941,7 @@
     state.over = true;
     state.locked = false;
     document.getElementById('over-winner').textContent = turnName(winner)+' l’emporte';
-    document.getElementById('over-winner').style.color = winner===1 ? 'var(--p1)' : 'var(--p2)';
+    document.getElementById('over-winner').style.color = playerColor(winner);
     document.getElementById('over-army').textContent = army;
     document.getElementById('over-time').textContent = fmtClock(Date.now()-state.startTime);
     showScreen('screen-over');
@@ -885,19 +949,22 @@
 
   /* ---------- AI opponent (player 2) ---------- */
   function aiOwnedCells(){
+    const me = 'p'+state.player;
     const list = [];
-    for(let i=0;i<5;i++) for(let j=0;j<5;j++) if(state.grid[i][j].owner==='p2') list.push({i,j,cell:state.grid[i][j]});
+    for(let i=0;i<5;i++) for(let j=0;j<5;j++) if(state.grid[i][j].owner===me) list.push({i,j,cell:state.grid[i][j]});
     return list;
   }
   function isFrontier(i,j){
-    return neighbors(i,j).some(([x,y])=>state.grid[x][y].owner!=='p2');
+    const me = 'p'+state.player;
+    return neighbors(i,j).some(([x,y])=>state.grid[x][y].owner!==me);
   }
   function pickBestFrontier(){
+    const me = 'p'+state.player;
     let best=null, bestScore=-Infinity;
     for(const {i,j,cell} of aiOwnedCells()){
       for(const [x,y] of neighbors(i,j)){
         const n = state.grid[x][y];
-        if(n.owner==='p2') continue;
+        if(n.owner===me) continue;
         const score = -n.army + cell.army*0.1;
         if(score>bestScore){ bestScore=score; best={i,j}; }
       }
@@ -905,12 +972,13 @@
     return best;
   }
   function pickBestAttack(){
+    const me = 'p'+state.player;
     let best=null, bestScore=-Infinity;
     for(const {i,j,cell} of aiOwnedCells()){
       if(cell.army<2) continue;
       for(const [x,y] of neighbors(i,j)){
         const n = state.grid[x][y];
-        if(n.owner==='p2') continue;
+        if(n.owner===me) continue;
         const score = (cell.army - n.army) + (n.army===0 ? 100 : 0);
         if(score>bestScore){ bestScore=score; best={att:{i,j}, defPos:{i:x,j:y}}; }
       }
@@ -922,11 +990,12 @@
     return null;
   }
   function pickBestMove(){
+    const me = 'p'+state.player;
     for(const {i,j,cell} of aiOwnedCells()){
       if(cell.army<2 || isFrontier(i,j)) continue;
       for(const [x,y] of neighbors(i,j)){
         const n = state.grid[x][y];
-        if(n.owner==='p2' && isFrontier(x,y)) return {src:{i,j}, dst:{i:x,j:y}};
+        if(n.owner===me && isFrontier(x,y)) return {src:{i,j}, dst:{i:x,j:y}};
       }
     }
     return null;
@@ -941,11 +1010,12 @@
   function aiReinforce(){
     if(state.over) return;
     if(state.troops>0){
-      const target = pickBestFrontier() || (aiOwnedCells()[0] && {i:aiOwnedCells()[0].i, j:aiOwnedCells()[0].j});
+      const owned = aiOwnedCells();
+      const target = pickBestFrontier() || (owned[0] && {i:owned[0].i, j:owned[0].j});
       if(target){
         const cell = state.grid[target.i][target.j];
         cell.army += state.troops;
-        logEvent(turnName(2)+' renforce '+cell.name+' (+'+state.troops+' troupes).');
+        logEvent(turnName(state.player)+' renforce '+cell.name+' (+'+state.troops+' troupes).');
       }
       state.troops = 0;
       render();
@@ -976,7 +1046,7 @@
     const src = state.grid[move.src.i][move.src.j];
     const dst = state.grid[move.dst.i][move.dst.j];
     src.army--; dst.army++;
-    logEvent(turnName(2)+' déplace une troupe vers '+dst.name+'.');
+    logEvent(turnName(state.player)+' déplace une troupe vers '+dst.name+'.');
     render();
     setTimeout(()=>aiMoveStep(iterations+1), 450);
   }
@@ -997,9 +1067,23 @@
     document.getElementById('bg-layer').style.backgroundImage = 'url(' + BG_IMAGES[id] + ')';
   }
 
-  document.getElementById('btn-play-pvp').addEventListener('click', ()=>newGame(false));
-  document.getElementById('btn-play-ai').addEventListener('click', ()=>newGame(true));
-  document.getElementById('btn-replay').addEventListener('click', ()=>newGame(state.vsAI));
+  let selectedCount = 2;
+  function updatePlayModeLabels(){
+    document.getElementById('btn-play-pvp').textContent = 'Jouer à '+selectedCount+' en local';
+    document.getElementById('btn-play-ai').textContent = selectedCount===2 ? "Jouer contre l'ordinateur" : "Jouer contre "+(selectedCount-1)+" IA";
+  }
+  document.querySelectorAll('.count-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      selectedCount = Number(btn.dataset.count);
+      document.querySelectorAll('.count-btn').forEach(b=>b.classList.toggle('active', b===btn));
+      updatePlayModeLabels();
+    });
+  });
+  updatePlayModeLabels();
+
+  document.getElementById('btn-play-pvp').addEventListener('click', ()=>newGame(false, selectedCount));
+  document.getElementById('btn-play-ai').addEventListener('click', ()=>newGame(true, selectedCount));
+  document.getElementById('btn-replay').addEventListener('click', ()=>newGame(state.vsAI, state.playerCount));
   document.getElementById('btn-menu').addEventListener('click', ()=>showScreen('screen-title'));
   document.getElementById('btn-sound').addEventListener('click', (e)=>{
     soundOn = !soundOn;
