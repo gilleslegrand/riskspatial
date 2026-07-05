@@ -133,6 +133,7 @@
     color:#0a0d1a;
   }
   .btn-primary:hover{filter:brightness(1.08);}
+  .btn-ai{background:linear-gradient(135deg,var(--accent),var(--p2)); font-size:14px; padding:12px 30px;}
   .rules-toggle{
     background:none;border:none;color:var(--ink-faint);
     font-family:var(--font-mono);font-size:12px;letter-spacing:.06em;
@@ -208,6 +209,7 @@
     cursor:pointer;
   }
   .btn-small:hover{color:var(--ink); border-color:var(--ink-faint);}
+  .btn-small:disabled{opacity:.35; cursor:not-allowed;}
 
   .board-row{
     display:grid;
@@ -377,7 +379,8 @@
   <h1 class="title-main">Risk Spatial</h1>
   <p class="title-sub">Cinq planètes de large, cinq de haut. Deux empires. Chaque tour, renforcez, déplacez vos flottes et envahissez la case voisine — jusqu'à ce qu'un camp ne tienne plus une seule planète.</p>
   <div class="title-actions">
-    <button class="btn btn-primary" id="btn-play">Lancer une partie</button>
+    <button class="btn btn-primary" id="btn-play-pvp">Jouer à deux</button>
+    <button class="btn btn-primary btn-ai" id="btn-play-ai">Jouer contre l'ordinateur</button>
     <button class="rules-toggle" id="btn-rules">Voir les règles</button>
   </div>
   <div class="rules-box" id="rules-box">
@@ -564,7 +567,7 @@
     return grid;
   }
 
-  function newGame(){
+  function newGame(vsAI){
     state = {
       grid: buildGrid(),
       player: 1,
@@ -573,12 +576,24 @@
       mode: null,
       selection: null,
       startTime: Date.now(),
-      over:false
+      over:false,
+      vsAI: !!vsAI,
+      locked: false
     };
     document.getElementById('log').innerHTML = '';
     logEvent('La partie commence. Joueur 1 place ses troupes.');
     render();
     showScreen('screen-game');
+  }
+
+  function turnName(p){
+    return (state.vsAI && p===2) ? "L'IA" : ('Joueur '+p);
+  }
+  function parName(p){
+    return (state.vsAI && p===2) ? "l'IA" : ('le Joueur '+p);
+  }
+  function canAct(){
+    return !state.over && !state.locked && (!state.vsAI || state.player===1);
   }
 
   function ownerColor(owner){
@@ -612,7 +627,7 @@
     const color = state.player===1 ? 'var(--p1)' : 'var(--p2)';
     dot.style.background = color;
     dot.style.color = color;
-    label.textContent = 'Tour — Joueur ' + state.player;
+    label.textContent = 'Tour — ' + turnName(state.player) + (state.locked ? ' (réflexion…)' : '');
     label.style.color = color;
     document.getElementById('stat-actions').textContent = state.actions + '/2';
     document.getElementById('stat-troops').textContent = state.troops;
@@ -623,8 +638,10 @@
       const btn = document.getElementById('mode-'+m);
       btn.classList.toggle('active', state.mode===m);
     });
-    document.getElementById('mode-place').disabled = state.troops===0;
-    document.getElementById('mode-attack').disabled = state.actions===0;
+    document.getElementById('mode-place').disabled = state.troops===0 || !canAct();
+    document.getElementById('mode-attack').disabled = state.actions===0 || !canAct();
+    document.getElementById('mode-move').disabled = !canAct();
+    document.getElementById('btn-endturn').disabled = !canAct();
   }
 
   function planetSize(type){
@@ -679,7 +696,7 @@
     owner.style.fontFamily = 'var(--font-mono)';
     owner.style.fontSize = '11px';
     owner.style.color = cell.owner==='neutral' ? 'var(--ink-faint)' : ownerColor(cell.owner);
-    owner.textContent = cell.owner==='neutral' ? 'Inoccupée' : ('Contrôlée — Joueur '+cell.owner.slice(1));
+    owner.textContent = cell.owner==='neutral' ? 'Inoccupée' : ('Contrôlée — ' + turnName(Number(cell.owner.slice(1))));
     const stats = document.createElement('div');
     stats.className = 'dossier-stats';
     stats.innerHTML = '<span>Troupes<b>'+cell.army+'</b></span><span>Croissance<b>+'+cell.growth+'</b></span>';
@@ -714,7 +731,7 @@
   }
 
   function onTileClick(i,j){
-    if(state.over) return;
+    if(!canAct()) return;
     const cell = state.grid[i][j];
     showDossier(cell);
 
@@ -735,7 +752,7 @@
     if(state.troops<=0 || !isMine(cell)) return;
     cell.army++;
     state.troops--;
-    logEvent('Joueur '+state.player+' renforce '+cell.name+' ('+cell.army+' troupes).');
+    logEvent(turnName(state.player)+' renforce '+cell.name+' ('+cell.army+' troupes).');
   }
 
   function handleMove(i,j){
@@ -747,7 +764,7 @@
       }
       if(isAdjacent({i:state.selection.i,j:state.selection.j},{i,j}) && isMine(cell) && src.army>=2){
         src.army--; cell.army++;
-        logEvent('Joueur '+state.player+' déplace une troupe de '+src.name+' vers '+cell.name+'.');
+        logEvent(turnName(state.player)+' déplace une troupe de '+src.name+' vers '+cell.name+'.');
         clearSelection();
         state.mode = null;
       }
@@ -788,7 +805,7 @@
   }
 
   function resolveAttack(att, def, defPos){
-    logEvent('Joueur '+state.player+' attaque '+def.name+' depuis '+att.name+'.');
+    logEvent(turnName(state.player)+' attaque '+def.name+' depuis '+att.name+'.');
     playSfx('dice');
     let rounds = 0;
     while(def.army>0 && att.army>1 && rounds<200){
@@ -810,7 +827,7 @@
       def.selected = false;
       att.selected = false;
       state.selection = null;
-      logEvent(def.name+' est conquise par le Joueur '+state.player+' !', 'win');
+      logEvent(def.name+' est conquise par '+parName(state.player)+' !', 'win');
       playSfx('boom');
     } else {
       logEvent('Assaut repoussé — '+att.name+' manque de troupes pour continuer.');
@@ -832,6 +849,7 @@
   }
 
   function endTurn(){
+    if(state.over) return;
     clearSelection();
     state.mode = null;
     state.player = state.player===1 ? 2 : 1;
@@ -840,12 +858,16 @@
     let troops = 0;
     for(let i=0;i<5;i++) for(let j=0;j<5;j++) if(state.grid[i][j].owner===owner) troops += state.grid[i][j].growth;
     state.troops = troops;
-    logEvent('— Fin de tour — Joueur '+state.player+' reçoit '+troops+' troupes à placer.');
+    logEvent('— Fin de tour — '+turnName(state.player)+' reçoit '+troops+' troupes à placer.');
     checkWinCondition();
     render();
+    if(!state.over && state.vsAI && state.player===2){
+      aiTakeTurn();
+    }
   }
 
   function surrender(){
+    if(state.over) return;
     const winner = state.player===1 ? 2 : 1;
     endGame(winner, totalArmy('p'+winner));
   }
@@ -853,11 +875,115 @@
   function endGame(winner, army){
     if(state.over) return;
     state.over = true;
-    document.getElementById('over-winner').textContent = 'Joueur '+winner+' l’emporte';
+    state.locked = false;
+    document.getElementById('over-winner').textContent = turnName(winner)+' l’emporte';
     document.getElementById('over-winner').style.color = winner===1 ? 'var(--p1)' : 'var(--p2)';
     document.getElementById('over-army').textContent = army;
     document.getElementById('over-time').textContent = fmtClock(Date.now()-state.startTime);
     showScreen('screen-over');
+  }
+
+  /* ---------- AI opponent (player 2) ---------- */
+  function aiOwnedCells(){
+    const list = [];
+    for(let i=0;i<5;i++) for(let j=0;j<5;j++) if(state.grid[i][j].owner==='p2') list.push({i,j,cell:state.grid[i][j]});
+    return list;
+  }
+  function isFrontier(i,j){
+    return neighbors(i,j).some(([x,y])=>state.grid[x][y].owner!=='p2');
+  }
+  function pickBestFrontier(){
+    let best=null, bestScore=-Infinity;
+    for(const {i,j,cell} of aiOwnedCells()){
+      for(const [x,y] of neighbors(i,j)){
+        const n = state.grid[x][y];
+        if(n.owner==='p2') continue;
+        const score = -n.army + cell.army*0.1;
+        if(score>bestScore){ bestScore=score; best={i,j}; }
+      }
+    }
+    return best;
+  }
+  function pickBestAttack(){
+    let best=null, bestScore=-Infinity;
+    for(const {i,j,cell} of aiOwnedCells()){
+      if(cell.army<2) continue;
+      for(const [x,y] of neighbors(i,j)){
+        const n = state.grid[x][y];
+        if(n.owner==='p2') continue;
+        const score = (cell.army - n.army) + (n.army===0 ? 100 : 0);
+        if(score>bestScore){ bestScore=score; best={att:{i,j}, defPos:{i:x,j:y}}; }
+      }
+    }
+    if(!best) return null;
+    const attCell = state.grid[best.att.i][best.att.j];
+    const defCell = state.grid[best.defPos.i][best.defPos.j];
+    if(defCell.army===0 || attCell.army >= defCell.army+2) return best;
+    return null;
+  }
+  function pickBestMove(){
+    for(const {i,j,cell} of aiOwnedCells()){
+      if(cell.army<2 || isFrontier(i,j)) continue;
+      for(const [x,y] of neighbors(i,j)){
+        const n = state.grid[x][y];
+        if(n.owner==='p2' && isFrontier(x,y)) return {src:{i,j}, dst:{i:x,j:y}};
+      }
+    }
+    return null;
+  }
+
+  function aiTakeTurn(){
+    state.locked = true;
+    render();
+    setTimeout(aiReinforce, 500);
+  }
+
+  function aiReinforce(){
+    if(state.over) return;
+    if(state.troops>0){
+      const target = pickBestFrontier() || (aiOwnedCells()[0] && {i:aiOwnedCells()[0].i, j:aiOwnedCells()[0].j});
+      if(target){
+        const cell = state.grid[target.i][target.j];
+        cell.army += state.troops;
+        logEvent(turnName(2)+' renforce '+cell.name+' (+'+state.troops+' troupes).');
+      }
+      state.troops = 0;
+      render();
+    }
+    setTimeout(()=>aiAttackStep(), 650);
+  }
+
+  function aiAttackStep(){
+    if(state.over) return;
+    if(state.actions<=0){ setTimeout(()=>aiMoveStep(0), 400); return; }
+    const opp = pickBestAttack();
+    if(!opp){ setTimeout(()=>aiMoveStep(0), 400); return; }
+    const att = state.grid[opp.att.i][opp.att.j];
+    const def = state.grid[opp.defPos.i][opp.defPos.j];
+    resolveAttack(att, def, opp.defPos);
+    state.actions--;
+    render();
+    checkWinCondition();
+    if(state.over) return;
+    setTimeout(aiAttackStep, 750);
+  }
+
+  function aiMoveStep(iterations){
+    if(state.over) return;
+    if(iterations>=5){ setTimeout(aiFinish, 400); return; }
+    const move = pickBestMove();
+    if(!move){ setTimeout(aiFinish, 400); return; }
+    const src = state.grid[move.src.i][move.src.j];
+    const dst = state.grid[move.dst.i][move.dst.j];
+    src.army--; dst.army++;
+    logEvent(turnName(2)+' déplace une troupe vers '+dst.name+'.');
+    render();
+    setTimeout(()=>aiMoveStep(iterations+1), 450);
+  }
+
+  function aiFinish(){
+    state.locked = false;
+    if(!state.over) endTurn();
   }
 
   /* ---------- Screens & wiring ---------- */
@@ -871,8 +997,9 @@
     document.getElementById('bg-layer').style.backgroundImage = 'url(' + BG_IMAGES[id] + ')';
   }
 
-  document.getElementById('btn-play').addEventListener('click', newGame);
-  document.getElementById('btn-replay').addEventListener('click', newGame);
+  document.getElementById('btn-play-pvp').addEventListener('click', ()=>newGame(false));
+  document.getElementById('btn-play-ai').addEventListener('click', ()=>newGame(true));
+  document.getElementById('btn-replay').addEventListener('click', ()=>newGame(state.vsAI));
   document.getElementById('btn-menu').addEventListener('click', ()=>showScreen('screen-title'));
   document.getElementById('btn-sound').addEventListener('click', (e)=>{
     soundOn = !soundOn;
@@ -885,7 +1012,7 @@
   document.getElementById('btn-surrender').addEventListener('click', surrender);
   ['place','move','attack'].forEach(m=>{
     document.getElementById('mode-'+m).addEventListener('click', ()=>{
-      if(state.over) return;
+      if(!canAct()) return;
       clearSelection();
       state.mode = state.mode===m ? null : m;
       render();
